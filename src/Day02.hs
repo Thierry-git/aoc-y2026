@@ -2,6 +2,7 @@ module Day02 (parse, part1, part2) where
 
 import Control.Monad (liftM)
 import Control.Monad.Trans.State.Lazy (State, evalState, get, modify)
+import Data.List (sort)
 import Data.Maybe (listToMaybe)
 
 parse :: String -> Program
@@ -17,10 +18,10 @@ parse input = [toWaypoint w | w <- input, w `elem` "roygbv"]
 
 part1, part2 :: Program -> Int
 part1 program = evalState consumeProg (baseState program)
-part2 = const 0
+part2 = part1 . sort
 
-data Waypoint = Red | Orange | Yellow | Green | Blue | Violet
-    deriving (Eq, Show)
+data Waypoint = Red | Violet | Blue | Green | Yellow | Orange
+    deriving (Eq, Show, Ord)
 
 type Program = [Waypoint]
 
