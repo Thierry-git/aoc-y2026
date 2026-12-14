@@ -1,0 +1,30 @@
+name: y2026
+github: "Thierry-git/y2026"
+license: GPL-3
+author: "Thierry Poulin"
+maintainer: "thierry.poulin@icloud.com"
+copyright: "2026 Thierry Poulin"
+
+dependencies:
+  - base >= 4.7 && < 5
+  - containers
+  - text
+  - megaparsec
+
+ghc-options: [-Wall, -Wcompat, -Wincomplete-uni-patterns]
+
+library:
+  source-dirs: src
+
+executables:
+  aoc:
+    main: Main.hs
+    source-dirs: app
+    dependencies: [y2026]
+
+tests:
+  y2026-test:
+    main: Spec.hs
+    source-dirs: test
+    build-tools: [hspec-discover]
+    dependencies: [y2026, hspec, hedgehog, hspec-hedgehog]
