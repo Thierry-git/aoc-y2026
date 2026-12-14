@@ -16,7 +16,7 @@ solveWithKey f ns = getProduct . mconcat . map (Product . \(a, _) -> a) . take 3
 
 part1, part2 :: [Int] -> Int
 part1 = solveWithKey Down
-part2 = part1
+part2 = solveWithKey id
 
 data Count = Count Int Word
     deriving (Eq)
