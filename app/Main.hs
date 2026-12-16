@@ -8,6 +8,7 @@ import Text.Read (readMaybe)
 
 import qualified Day01
 import qualified Day02
+import qualified Day03
 
 main :: IO ()
 main = do
@@ -16,6 +17,7 @@ main = do
     case n of
         1 -> run Day01.parse Day01.part1 Day01.part2 input
         2 -> run Day02.parse Day02.part1 Day02.part2 input
+        3 -> run Day03.parse Day03.part1 Day03.part2 input
         _ -> putStrLn "not solved yet"
   where
     run p f g s = let x = p s in print (f x) >> print (g x)
