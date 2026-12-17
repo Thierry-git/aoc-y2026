@@ -1,8 +1,6 @@
 module Day04 (parse, part1, part2) where
 
-import Control.Monad (when)
-import Control.Monad.Trans.State (State, evalState, get, modify)
-import Data.List (find)
+import Data.List (find, transpose)
 import Data.Maybe (fromMaybe)
 
 parse :: String -> [Barcode]
@@ -32,51 +30,38 @@ toColour _ = Unknown
 toBarcode :: String -> Barcode
 toBarcode = Barcode . map toColour . filter (`elem` "roygbv?")
 
--- barcode manipulation
+--- barcode manipulation
 
 codeLength :: Barcode -> Int
 codeLength (Barcode cs) = length cs
 
----
+-- | Colours grouped by residue mod n along the Barcode
+columns :: Int -> Barcode -> [[Colour]]
+columns n (Barcode cs) = transpose . takeWhile (not . null) . map (take n) . iterate (drop n) $ cs
+
+--- constraints
 
 data Constraint = Free | Fixed Colour | Contradiction
 
-apply :: Colour -> Constraint -> Constraint
-apply Unknown con = con
-apply c Free = Fixed c
-apply c con@(Fixed d) = if c == d then con else Contradiction
-apply _ Contradiction = Contradiction
+instance Semigroup Constraint where
+    Free <> cons = cons
+    cons <> Free = cons
+    cons@(Fixed a) <> Fixed b | a == b = cons
+    _ <> _ = Contradiction
 
-applyOnHead :: Colour -> [Constraint] -> [Constraint]
-applyOnHead _ [] = []
-applyOnHead c (con : cons) = apply c con : cons
+instance Monoid Constraint where
+    mempty = Free
 
-cycleLeft :: [Constraint] -> [Constraint]
-cycleLeft cons = take (length cons) . drop 1 $ cycle cons
+fromColour :: Colour -> Constraint
+fromColour Unknown = Free
+fromColour c = Fixed c
+
+consistent :: Barcode -> Int -> Bool
+consistent code n = all (valid . foldMap fromColour) (columns n code)
 
 valid :: Constraint -> Bool
 valid Contradiction = False
 valid _ = True
 
-type InstructionSearch = State [Constraint]
-
--- | A Free-only constraint collection of length n
-freeConstraint :: Int -> [Constraint]
-freeConstraint n = take n $ repeat Free
-
-constrainBy :: Barcode -> InstructionSearch ()
-constrainBy (Barcode (c : cs)) =
-    modify (applyOnHead c)
-        >> modify cycleLeft
-        >> when (not . null $ cs) (constrainBy $ Barcode cs)
-constrainBy _ = return ()
-
-satisfiable :: InstructionSearch Bool
-satisfiable = get >>= return . all valid
-
--- | True iff the Barcode is satisfiable with a solution of length n
-runSearch :: Barcode -> Int -> Bool
-runSearch code n = evalState (constrainBy code >> satisfiable) (freeConstraint n)
-
 optimize :: Barcode -> Int
-optimize code = fromMaybe (codeLength code) $ find (runSearch code) [1 .. codeLength code]
+optimize code = fromMaybe (codeLength code) $ find (consistent code) [1 .. codeLength code]
