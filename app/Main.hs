@@ -19,10 +19,11 @@ main = do
         1 -> run Day01.parse Day01.part1 Day01.part2 input
         2 -> run Day02.parse Day02.part1 Day02.part2 input
         3 -> run Day03.parse Day03.part1 Day03.part2 input
-        4 -> run Day04.parse Day04.part1 Day04.part2 input
+        4 -> run' Day04.parse1 Day04.part1 Day04.parse2 Day04.part2 input
         _ -> putStrLn "not solved yet"
   where
     run p f g s = let x = p s in print (f x) >> print (g x)
+    run' p1 f p2 g s = print (f $ p1 s) >> print (g $ p2 s)
 
 -- | Turn the command-line arguments into a day number.
 parseDay :: [String] -> IO Int

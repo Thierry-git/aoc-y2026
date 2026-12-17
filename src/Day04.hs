@@ -1,14 +1,19 @@
-module Day04 (parse, part1, part2) where
+module Day04 (parse1, part1, parse2, part2) where
 
 import Data.List (find, transpose)
 import Data.Maybe (fromMaybe)
 
-parse :: String -> [Barcode]
-parse = map toBarcode . lines
+parse1 :: String -> [Barcode]
+parse1 = map toBarcode . lines
 
-part1, part2 :: [Barcode] -> Int
+parse2 :: String -> Barcode
+parse2 = toBarcode
+
+part1 :: [Barcode] -> Int
 part1 = sum . map optimize
-part2 = const 0
+
+part2 :: Barcode -> Int
+part2 = optimize
 
 data Colour = Red | Orange | Yellow | Green | Blue | Violet | Unknown
     deriving (Eq)
@@ -52,16 +57,16 @@ instance Semigroup Constraint where
 instance Monoid Constraint where
     mempty = Free
 
+valid :: Constraint -> Bool
+valid Contradiction = False
+valid _ = True
+
 fromColour :: Colour -> Constraint
 fromColour Unknown = Free
 fromColour c = Fixed c
 
 consistent :: Barcode -> Int -> Bool
 consistent code n = all (valid . foldMap fromColour) (columns n code)
-
-valid :: Constraint -> Bool
-valid Contradiction = False
-valid _ = True
 
 optimize :: Barcode -> Int
 optimize code = fromMaybe (codeLength code) $ find (consistent code) [1 .. codeLength code]
