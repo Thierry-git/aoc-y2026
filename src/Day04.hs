@@ -1,18 +1,21 @@
 module Day04 (parse, part1, part2) where
 
-import GHC.Arr (Array, array, bounds)
-import qualified GHC.Arr as Arr ((!))
+import Control.Monad (when)
+import Control.Monad.Trans.State (State, evalState, get, modify)
+import Data.List (find)
+import Data.Maybe (fromMaybe)
 
 parse :: String -> [Barcode]
-parse = map (fromLine) . lines
+parse = map toBarcode . lines
 
 part1, part2 :: [Barcode] -> Int
-part1 = length
+part1 = sum . map optimize
 part2 = const 0
 
-data Colour = Red | Orange | Yellow | Green | Blue | Violet
+data Colour = Red | Orange | Yellow | Green | Blue | Violet | Unknown
+    deriving (Eq)
 
-newtype Barcode = Barcode (Array Int Colour)
+newtype Barcode = Barcode [Colour]
 
 -- parsing
 
@@ -23,36 +26,57 @@ toColour 'y' = Yellow
 toColour 'g' = Green
 toColour 'b' = Blue
 toColour 'v' = Violet
-toColour _ = Violet
+toColour '?' = Unknown
+toColour _ = Unknown
 
-toColours :: String -> [Colour]
-toColours = map toColour . filter (`elem` "roygbv")
-
-fromLine :: String -> Barcode
-fromLine s = Barcode $ array (1, length s) $ zip [1 ..] $ toColours s
+toBarcode :: String -> Barcode
+toBarcode = Barcode . map toColour . filter (`elem` "roygbv?")
 
 -- barcode manipulation
 
--- | Returns (len, orig) for the indices of the array
-lenOrig :: Barcode -> (Int, Int)
-lenOrig (Barcode arr) = let (a, b) = bounds arr in (b - a + 1, a)
+codeLength :: Barcode -> Int
+codeLength (Barcode cs) = length cs
 
-orig :: Barcode -> Int
-orig code = let (_, o) = lenOrig code in o
+---
 
-len :: Barcode -> Int
-len code = let (l, _) = lenOrig code in l
+data Constraint = Free | Fixed Colour | Contradiction
 
-(!) :: Barcode -> Int -> Colour
-code@(Barcode arr) ! n =
-    let (l, o) = lenOrig code
-        r = n `mod` l
-     in arr Arr.! (o + r)
+apply :: Colour -> Constraint -> Constraint
+apply Unknown con = con
+apply c Free = Fixed c
+apply c con@(Fixed d) = if c == d then con else Contradiction
+apply _ Contradiction = Contradiction
 
-cycleCodeFromOffset :: Int -> Barcode -> [Colour]
-cycleCodeFromOffset offset code =
-    let o = orig code
-     in cycle $ (!) code <$> [o + offset ..]
+applyOnHead :: Colour -> [Constraint] -> [Constraint]
+applyOnHead _ [] = []
+applyOnHead c (con : cons) = apply c con : cons
 
-cycleCode :: Barcode -> [Colour]
-cycleCode = cycleCodeFromOffset 0
+cycleLeft :: [Constraint] -> [Constraint]
+cycleLeft cons = take (length cons) . drop 1 $ cycle cons
+
+valid :: Constraint -> Bool
+valid Contradiction = False
+valid _ = True
+
+type InstructionSearch = State [Constraint]
+
+-- | A Free-only constraint collection of length n
+freeConstraint :: Int -> [Constraint]
+freeConstraint n = take n $ repeat Free
+
+constrainBy :: Barcode -> InstructionSearch ()
+constrainBy (Barcode (c : cs)) =
+    modify (applyOnHead c)
+        >> modify cycleLeft
+        >> when (not . null $ cs) (constrainBy $ Barcode cs)
+constrainBy _ = return ()
+
+satisfiable :: InstructionSearch Bool
+satisfiable = get >>= return . all valid
+
+-- | True iff the Barcode is satisfiable with a solution of length n
+runSearch :: Barcode -> Int -> Bool
+runSearch code n = evalState (constrainBy code >> satisfiable) (freeConstraint n)
+
+optimize :: Barcode -> Int
+optimize code = fromMaybe (codeLength code) $ find (runSearch code) [1 .. codeLength code]
