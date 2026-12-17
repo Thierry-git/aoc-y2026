@@ -10,6 +10,7 @@ import qualified Day01
 import qualified Day02
 import qualified Day03
 import qualified Day04
+import qualified Day05
 
 main :: IO ()
 main = do
@@ -20,6 +21,7 @@ main = do
         2 -> run Day02.parse Day02.part1 Day02.part2 input
         3 -> run Day03.parse Day03.part1 Day03.part2 input
         4 -> run' Day04.parse1 Day04.part1 Day04.parse2 Day04.part2 input
+        5 -> run Day05.parse Day05.part1 Day05.part2 input
         _ -> putStrLn "not solved yet"
   where
     run p f g s = let x = p s in print (f x) >> print (g x)
