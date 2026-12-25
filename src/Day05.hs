@@ -1,11 +1,14 @@
 {-# LANGUAGE DerivingVia #-}
+{-# OPTIONS_GHC -Wno-unused-top-binds #-}
 
 module Day05 (parse, part1, part2) where
 
 import Data.Char (digitToInt)
 import Data.Monoid (Endo (Endo))
-import Data.Set (Set, empty, fromList, insert, notMember, toList)
+import qualified Data.Set as Set (Set, map, null, singleton, (\\))
 
+import Data.List (unfoldr)
+import Data.Tuple (swap)
 import Data.Void (Void)
 import Text.Megaparsec (
     MonadParsec (eof),
@@ -22,8 +25,8 @@ parse :: String -> [FancyButton]
 parse = either (error . errorBundlePretty) id . runParser buttons "day05"
 
 part1, part2 :: [FancyButton] -> Int
-part1 = sumCollection . reachable 3 . mkMicrowave mkActionPart1
-part2 = sumCollection . stabilize . mkMicrowave mkActionPart2
+part1 = sum . reachable 3 . mkMicrowave mkActionPart1
+part2 = sum . stabilize . mkMicrowave mkActionPart2
 
 --- parsing
 
@@ -49,39 +52,20 @@ buttons = space *> many (button <* space) <* eof
 ---
 
 data Digit = Zero | One | Two | Three | Four | Five | Six | Seven | Eight | Nine
-    deriving (Eq, Ord, Bounded)
+    deriving (Eq, Ord, Bounded, Enum, Show)
 
 mkDigit :: Int -> Digit
-mkDigit 0 = Zero
-mkDigit 1 = One
-mkDigit 2 = Two
-mkDigit 3 = Three
-mkDigit 4 = Four
-mkDigit 5 = Five
-mkDigit 6 = Six
-mkDigit 7 = Seven
-mkDigit 8 = Eight
-mkDigit 9 = Nine
-mkDigit _ = Zero
+mkDigit = toEnum
 
 toValue :: Digit -> Int
-toValue Zero = 0
-toValue One = 1
-toValue Two = 2
-toValue Three = 3
-toValue Four = 4
-toValue Five = 5
-toValue Six = 6
-toValue Seven = 7
-toValue Eight = 8
-toValue Nine = 9
+toValue = fromEnum
 
 data FancyMicrowave = FancyMicrowave [FancyAction]
 
 mkMicrowave :: (FancyButton -> FancyAction) -> [FancyButton] -> FancyMicrowave
 mkMicrowave actionFactory = FancyMicrowave . map actionFactory
 
-newtype FancyAction = FancyAction (FancyScreen -> FancyScreen)
+newtype FancyAction = FancyAction {($$) :: FancyScreen -> FancyScreen}
     deriving (Semigroup, Monoid) via (Endo FancyScreen)
 
 type FancyScreen = Int
@@ -93,9 +77,6 @@ data FancyButton
     | Replace Digit Digit
     | Octal
     | Backspace
-
-($$) :: FancyAction -> FancyScreen -> FancyScreen
-($$) (FancyAction f) = ($) f
 
 mkActionPart1 :: FancyButton -> FancyAction
 mkActionPart1 (Append d) = let d' = toValue d in FancyAction $ \val -> 10 * val + d'
@@ -110,7 +91,7 @@ mkActionPart1 Backspace = FancyAction (`div` 10)
 
 -- | In part2, perform the identity instead if the result would have strictly more than 4 digits
 mkActionPart2 :: FancyButton -> FancyAction
-mkActionPart2 btn = let action = mkActionPart1 btn in ifElse shortEnough action mempty
+mkActionPart2 btn = let action = mkActionPart1 btn in guarded shortEnough action
 
 shortEnough :: FancyScreen -> Bool
 shortEnough val = val < 10000
@@ -118,19 +99,17 @@ shortEnough val = val < 10000
 ifElse :: (FancyScreen -> Bool) -> FancyAction -> FancyAction -> FancyAction
 ifElse p a1 a2 = FancyAction $ \val -> let val1 = a1 $$ val in if p val1 then val1 else a2 $$ val
 
+guarded :: (FancyScreen -> Bool) -> FancyAction -> FancyAction
+guarded p a = ifElse p a mempty
+
 -- | Digits are always interpreted base 10
 fromDigits :: [Digit] -> FancyScreen
-fromDigits ds = foldl' (\val d -> 10 * val + toValue d) 0 ds
+fromDigits ds = foldr (\d val -> 10 * val + toValue d) 0 ds
 
--- | Any base 2 <= n <= 10. Significant digits are at the head of the list.
+-- | Any base 2 <= n <= 10. Significant digits are at the tail of the list.
 toDigitsBase :: Int -> FancyScreen -> [Digit]
-toDigitsBase n val | val < 0 = toDigitsBase n 0
-toDigitsBase n val | 1 < n && n <= 10 = go [] val
-  where
-    go [] 0 = [Zero]
-    go ds 0 = ds
-    go ds v = let (v', d) = v `divMod` n in go (mkDigit d : ds) v'
-toDigitsBase _ val = toDigitsBase 10 val
+toDigitsBase _ 0 = [Zero]
+toDigitsBase b val = map mkDigit . unfoldr (\v -> if v > 0 then Just . swap $ v `divMod` b else Nothing) $ val
 
 -- | Base 10
 toDigits :: FancyScreen -> [Digit]
@@ -140,32 +119,25 @@ toDigits = toDigitsBase 10
 -- Idea: start with the collection containing 0, then iteratively apply all all button presses to the collection
 -- Do so in a Set every time, so that you perform the minimal amount of computations
 
-type Collection = Set FancyScreen
+type Collection = Set.Set FancyScreen
 
 base :: Collection
-base = insert 0 empty
+base = Set.singleton 0
 
 apply :: FancyMicrowave -> Collection -> Collection
-apply (FancyMicrowave actions) collection =
-    let vals = toList collection
-     in fromList $ do
-            action <- actions
-            val <- vals
-            return $ action $$ val
+apply (FancyMicrowave actions) c = foldMap (\a -> Set.map (a $$) c) actions
 
 reachable :: Int -> FancyMicrowave -> Collection
 reachable n microwave = mconcat $ take (n + 1) $ iterate (apply microwave) base
 
-stabilize :: FancyMicrowave -> Collection
-stabilize microwave = untilStable empty $ iterate (apply microwave) base
+closure :: (Collection -> Collection) -> Collection -> Collection
+closure step start = go start start
   where
-    untilStable current [] = current
-    untilStable current (next : deeper) =
-        if any (`notMember` current) next
-            then
-                let current' = current <> next
-                 in untilStable current' deeper
-            else current
+    go seen frontier
+        | Set.null frontier = seen
+        | otherwise =
+            let new = step frontier Set.\\ seen
+             in go (seen <> new) new
 
-sumCollection :: Collection -> Int
-sumCollection = sum
+stabilize :: FancyMicrowave -> Collection
+stabilize microwave = closure (apply microwave) base
