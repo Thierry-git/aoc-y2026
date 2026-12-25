@@ -4,33 +4,28 @@
 module Day05 (parse, part1, part2) where
 
 import Data.Char (digitToInt)
+import Data.List (unfoldr)
 import Data.Monoid (Endo (Endo))
 import qualified Data.Set as Set (Set, map, null, singleton, (\\))
-
-import Data.List (unfoldr)
 import Data.Tuple (swap)
-import Data.Void (Void)
+
+import Parsing
 import Text.Megaparsec (
     MonadParsec (eof),
-    Parsec,
     choice,
-    errorBundlePretty,
     many,
     optional,
-    runParser,
  )
 import Text.Megaparsec.Char (char, digitChar, space, string)
 
 parse :: String -> [FancyButton]
-parse = either (error . errorBundlePretty) id . runParser buttons "day05"
+parse = (.$.) buttons
 
 part1, part2 :: [FancyButton] -> Int
 part1 = sum . reachable 3 . mkMicrowave mkActionPart1
 part2 = sum . stabilize . mkMicrowave mkActionPart2
 
 --- parsing
-
-type Parser = Parsec Void String
 
 digit :: Parser Digit
 digit = mkDigit . digitToInt <$> digitChar
